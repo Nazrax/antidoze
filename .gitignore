@@ -19,3 +19,4 @@ captures/
 .cxx/
 *.swp
 .claude
+.kotlin
