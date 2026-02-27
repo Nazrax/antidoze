@@ -57,7 +57,7 @@ class WearAntidozeService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 currentSettings = intent.getBundleExtra(EXTRA_SETTINGS)?.toSettings() ?: Settings()
-                startForeground(NOTIFICATION_ID, buildNotification())
+                startForeground(NOTIFICATION_ID, buildNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                 scheduleNextVibration()
             }
             ACTION_VIBRATE -> {
