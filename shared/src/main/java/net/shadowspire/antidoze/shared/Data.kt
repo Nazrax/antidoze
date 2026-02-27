@@ -2,6 +2,8 @@ package net.shadowspire.antidoze.shared
 
 object IntervalOptions {
     val all: List<Long> = listOf(
+	5_000L,
+	10_000L,
         15_000L,
         30_000L,
         45_000L,
