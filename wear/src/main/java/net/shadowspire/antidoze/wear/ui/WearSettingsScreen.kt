@@ -11,17 +11,15 @@ import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
-import net.shadowspire.antidoze.shared.BuzzPattern
-import net.shadowspire.antidoze.shared.BuzzPatterns
 import net.shadowspire.antidoze.shared.IntervalOptions
 import net.shadowspire.antidoze.shared.Settings
 
 @Composable
 fun WearSettingsScreen(
     settings: Settings,
-    onUpdateMinInterval: (Long) -> Unit,
-    onUpdateMaxInterval: (Long) -> Unit,
-    onUpdateBuzzPattern: (BuzzPattern) -> Unit,
+    onPickMinInterval: () -> Unit,
+    onPickMaxInterval: () -> Unit,
+    onPickBuzzPattern: () -> Unit,
     onStart: () -> Unit,
 ) {
     ScalingLazyColumn(
@@ -31,40 +29,27 @@ fun WearSettingsScreen(
         item {
             Text(text = "Antidoze", style = MaterialTheme.typography.title2)
         }
-
         item {
-            OptionChip(
+            SettingChip(
                 label = "Min",
                 value = IntervalOptions.format(settings.minIntervalMs),
-                onClick = {
-                    val idx = IntervalOptions.all.indexOf(settings.minIntervalMs).coerceAtLeast(0)
-                    onUpdateMinInterval(IntervalOptions.all[(idx + 1) % IntervalOptions.all.size])
-                },
+                onClick = onPickMinInterval,
             )
         }
-
         item {
-            OptionChip(
+            SettingChip(
                 label = "Max",
                 value = IntervalOptions.format(settings.maxIntervalMs),
-                onClick = {
-                    val idx = IntervalOptions.all.indexOf(settings.maxIntervalMs).coerceAtLeast(0)
-                    onUpdateMaxInterval(IntervalOptions.all[(idx + 1) % IntervalOptions.all.size])
-                },
+                onClick = onPickMaxInterval,
             )
         }
-
         item {
-            OptionChip(
+            SettingChip(
                 label = "Pattern",
                 value = settings.buzzPattern.name,
-                onClick = {
-                    val idx = BuzzPatterns.all.indexOf(settings.buzzPattern).coerceAtLeast(0)
-                    onUpdateBuzzPattern(BuzzPatterns.all[(idx + 1) % BuzzPatterns.all.size])
-                },
+                onClick = onPickBuzzPattern,
             )
         }
-
         item {
             Button(
                 onClick = onStart,
@@ -77,10 +62,11 @@ fun WearSettingsScreen(
 }
 
 @Composable
-private fun OptionChip(label: String, value: String, onClick: () -> Unit) {
+private fun SettingChip(label: String, value: String, onClick: () -> Unit) {
     Chip(
         onClick = onClick,
-        label = { Text("$label: $value") },
+        label = { Text(label) },
+        secondaryLabel = { Text(value) },
         colors = ChipDefaults.primaryChipColors(),
         modifier = Modifier.fillMaxWidth(),
     )
