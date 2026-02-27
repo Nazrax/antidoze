@@ -3,14 +3,11 @@ package net.shadowspire.antidoze.wear
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
+import net.shadowspire.antidoze.wear.ui.WearRunningScreen
+import net.shadowspire.antidoze.wear.ui.WearSettingsScreen
 import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,19 +19,21 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun WearApp() {
+fun WearApp(vm: WearViewModel = viewModel()) {
     MaterialTheme {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Text(text = "Hello Antidoze")
+        if (vm.session.isRunning) {
+            WearRunningScreen(
+                session = vm.session,
+                onStop = vm::stop,
+            )
+        } else {
+            WearSettingsScreen(
+                settings = vm.settings,
+                onUpdateMinInterval = vm::updateMinInterval,
+                onUpdateMaxInterval = vm::updateMaxInterval,
+                onUpdateBuzzPattern = vm::updateBuzzPattern,
+                onStart = vm::start,
+            )
         }
     }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun DefaultPreview() {
-    WearApp()
 }
