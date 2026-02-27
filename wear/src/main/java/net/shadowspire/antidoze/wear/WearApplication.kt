@@ -3,12 +3,11 @@ package net.shadowspire.antidoze.wear
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import net.shadowspire.antidoze.shared.NoOpSyncManager
 import net.shadowspire.antidoze.shared.SyncManager
 
 class WearApplication : Application() {
 
-    val syncManager: SyncManager = NoOpSyncManager
+    val syncManager: SyncManager by lazy { WearWearableSyncManager(this) }
 
     override fun onCreate() {
         super.onCreate()

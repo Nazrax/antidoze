@@ -57,9 +57,11 @@ fun AntidozeApp(vm: AntidozeViewModel = viewModel()) {
         } else {
             SettingsScreen(
                 settings = vm.settings,
+                syncEnabled = vm.syncEnabled,
                 onUpdateMinInterval = vm::updateMinInterval,
                 onUpdateMaxInterval = vm::updateMaxInterval,
                 onUpdateBuzzPattern = vm::updateBuzzPattern,
+                onToggleSync = vm::toggleSync,
                 onStart = vm::start,
                 modifier = Modifier.padding(padding),
             )

@@ -66,9 +66,11 @@ private fun WearSettingsNavHost(vm: WearViewModel) {
         composable("settings") {
             WearSettingsScreen(
                 settings = vm.settings,
+                syncEnabled = vm.syncEnabled,
                 onPickMinInterval = { navController.navigate("pick_min") },
                 onPickMaxInterval = { navController.navigate("pick_max") },
                 onPickBuzzPattern = { navController.navigate("pick_pattern") },
+                onToggleSync = vm::toggleSync,
                 onStart = vm::start,
             )
         }

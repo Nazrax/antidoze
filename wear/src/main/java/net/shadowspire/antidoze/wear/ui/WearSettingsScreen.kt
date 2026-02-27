@@ -17,9 +17,11 @@ import net.shadowspire.antidoze.shared.Settings
 @Composable
 fun WearSettingsScreen(
     settings: Settings,
+    syncEnabled: Boolean,
     onPickMinInterval: () -> Unit,
     onPickMaxInterval: () -> Unit,
     onPickBuzzPattern: () -> Unit,
+    onToggleSync: (Boolean) -> Unit,
     onStart: () -> Unit,
 ) {
     ScalingLazyColumn(
@@ -48,6 +50,16 @@ fun WearSettingsScreen(
                 label = "Pattern",
                 value = settings.buzzPattern.name,
                 onClick = onPickBuzzPattern,
+            )
+        }
+        item {
+            Chip(
+                onClick = { onToggleSync(!syncEnabled) },
+                label = { Text("Sync") },
+                secondaryLabel = { Text(if (syncEnabled) "On" else "Off") },
+                colors = if (syncEnabled) ChipDefaults.primaryChipColors()
+                         else ChipDefaults.secondaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         item {

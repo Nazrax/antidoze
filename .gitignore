@@ -24,3 +24,4 @@ captures/
 .claude
 .kotlin
 keystore.properties
+.claude

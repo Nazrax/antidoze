@@ -14,7 +14,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "net.shadowspire.antidoze.wear"
+        applicationId = "net.shadowspire.antidoze"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -67,5 +67,6 @@ dependencies {
     implementation(libs.wear.ongoing)
     debugImplementation(libs.androidx.ui.tooling)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.play.services.wearable)
     implementation(project(":shared"))
 }
