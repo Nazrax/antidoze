@@ -39,13 +39,17 @@ class WearListenerService : WearableListenerService() {
                 mainHandler.post { syncManager.onRemoteStart?.invoke(payload.settings) }
             }
             PATH_STOP -> {
-                startService(WearAntidozeService.stopIntent(this))
+                // startForegroundService, not startService: the app may have no foreground
+                // component if Wear OS killed WearAntidozeService, and startService() throws
+                // IllegalStateException from a background context on Android 8+.
+                ContextCompat.startForegroundService(this, WearAntidozeService.stopIntent(this))
                 mainHandler.post { syncManager.onRemoteStop?.invoke() }
             }
             PATH_NEXT -> {
                 // The authority fired and scheduled its next alarm; reschedule ours to match.
+                // Must use startForegroundService — same background restriction as PATH_STOP.
                 val nextVibrateAt = event.data.toNextAlarmTime()
-                startService(WearAntidozeService.rescheduleIntent(this, nextVibrateAt))
+                ContextCompat.startForegroundService(this, WearAntidozeService.rescheduleIntent(this, nextVibrateAt))
                 mainHandler.post { syncManager.onRemoteNextAlarm?.invoke(nextVibrateAt) }
             }
         }

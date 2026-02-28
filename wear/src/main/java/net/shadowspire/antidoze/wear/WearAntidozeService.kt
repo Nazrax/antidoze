@@ -110,6 +110,15 @@ class WearAntidozeService : Service() {
                 val incomingSettings = intent.getBundleExtra(EXTRA_SETTINGS)?.toSettings()
                 if (incomingSettings != null) currentSettings = incomingSettings
                 isAuthority = intent.getBooleanExtra(EXTRA_IS_AUTHORITY, isAuthority)
+
+                // Must call startForeground() immediately — the alarm fires this via a
+                // getForegroundService PendingIntent, and Android requires startForeground()
+                // within 5 seconds any time the service is (re)started that way.
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
                 isSessionActive = true
 
                 vibrate(currentSettings.buzzPattern)
@@ -131,6 +140,13 @@ class WearAntidozeService : Service() {
             }
 
             ACTION_STOP -> {
+                // startForegroundService() is used to reach this action from a background
+                // context, so startForeground() must be called before stopForeground().
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
                 isSessionActive = false
                 cancelPendingVibration()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -138,24 +154,21 @@ class WearAntidozeService : Service() {
             }
 
             ACTION_RESCHEDULE -> {
-                // Received from the listener when the authority sends a PATH_NEXT message.
-                // Do NOT guard on isSessionActive: if Wear OS killed the service between buzzes,
-                // isSessionActive is false in the new instance but the session is still live.
+                // Reached via startForegroundService() from the listener, so startForeground()
+                // must always be called — not only when the service is freshly started.
                 val nextVibrateAt = intent.getLongExtra(EXTRA_NEXT_VIBRATE_AT, -1L)
                 if (nextVibrateAt > System.currentTimeMillis()) {
-                    // If the service was freshly started by this intent (killed by Wear OS),
-                    // recover settings from SharedPreferences and re-establish foreground so
-                    // the OS doesn't immediately kill us again before the alarm fires.
                     if (!isSessionActive) {
+                        // Service was freshly started (killed by Wear OS); recover state.
                         currentSettings = loadSettingsFromPrefs()
                         isAuthority = false
                         isSessionActive = true
-                        startForeground(
-                            NOTIFICATION_ID,
-                            buildNotification(),
-                            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-                        )
                     }
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildNotification(),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    )
                     scheduleVibration(nextVibrateAt)
                 }
                 // If the provided time is already past (slow message delivery), ignore it;

@@ -136,6 +136,13 @@ class AntidozeService : Service() {
             }
 
             ACTION_STOP -> {
+                // startForegroundService() is used to reach this action from a background
+                // context, so startForeground() must be called before stopForeground().
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, buildNotification())
+                }
                 isSessionActive = false
                 cancelPendingVibration()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -143,23 +150,20 @@ class AntidozeService : Service() {
             }
 
             ACTION_RESCHEDULE -> {
-                // Received from the listener when the authority sends a PATH_NEXT message.
-                // Do NOT guard on isSessionActive: if the OS killed the service between buzzes,
-                // isSessionActive is false in the new instance but the session is still live.
+                // Reached via startForegroundService() from the listener, so startForeground()
+                // must always be called — not only when the service is freshly started.
                 val nextVibrateAt = intent.getLongExtra(EXTRA_NEXT_VIBRATE_AT, -1L)
                 if (nextVibrateAt > System.currentTimeMillis()) {
-                    // If the service was freshly started by this intent (killed by OS), recover
-                    // settings from SharedPreferences and re-establish foreground so the OS
-                    // doesn't kill us again before the alarm has a chance to fire.
                     if (!isSessionActive) {
+                        // Service was freshly started (killed by OS); recover state.
                         currentSettings = loadSettingsFromPrefs()
                         isAuthority = false
                         isSessionActive = true
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                        } else {
-                            startForeground(NOTIFICATION_ID, buildNotification())
-                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                    } else {
+                        startForeground(NOTIFICATION_ID, buildNotification())
                     }
                     scheduleVibration(nextVibrateAt)
                 }

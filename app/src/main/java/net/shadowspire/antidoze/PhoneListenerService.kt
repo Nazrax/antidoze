@@ -39,13 +39,15 @@ class PhoneListenerService : WearableListenerService() {
                 mainHandler.post { syncManager.onRemoteStart?.invoke(payload.settings) }
             }
             PATH_STOP -> {
-                startService(AntidozeService.stopIntent(this))
+                ContextCompat.startForegroundService(this, AntidozeService.stopIntent(this))
                 mainHandler.post { syncManager.onRemoteStop?.invoke() }
             }
             PATH_NEXT -> {
                 // The authority fired and scheduled its next alarm; reschedule ours to match.
+                // Use startForegroundService: startService() throws from a background context
+                // (no foreground component) on Android 8+.
                 val nextVibrateAt = event.data.toNextAlarmTime()
-                startService(AntidozeService.rescheduleIntent(this, nextVibrateAt))
+                ContextCompat.startForegroundService(this, AntidozeService.rescheduleIntent(this, nextVibrateAt))
                 mainHandler.post { syncManager.onRemoteNextAlarm?.invoke(nextVibrateAt) }
             }
         }
