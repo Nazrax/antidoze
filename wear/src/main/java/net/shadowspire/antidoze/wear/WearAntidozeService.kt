@@ -114,16 +114,19 @@ class WearAntidozeService : Service() {
 
                 vibrate(currentSettings.buzzPattern)
 
-                // Pick the next random alarm time and schedule it.
-                val nextVibrateAt = scheduleVibration()
-
-                // If this device is the authority, tell the peer the exact time of the next
-                // buzz so it can reschedule its own alarm to match.
                 if (isAuthority) {
+                    // Authority picks the next time randomly and broadcasts it to the follower.
+                    val nextVibrateAt = scheduleVibration()
                     val syncEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                         .getBoolean(PREF_SYNC_ENABLED, false)
                     (application as WearApplication).syncManager
                         .onNextAlarmScheduled(syncEnabled, nextVibrateAt)
+                } else {
+                    // Follower: schedule a safety-net alarm at maxInterval from now instead of a
+                    // random interval. The authority will send PATH_NEXT (within maxInterval) and
+                    // ACTION_RESCHEDULE will override this alarm before it fires. This prevents the
+                    // independent-random-fallback from desynchronising the two devices.
+                    scheduleVibration(System.currentTimeMillis() + currentSettings.maxIntervalMs)
                 }
             }
 

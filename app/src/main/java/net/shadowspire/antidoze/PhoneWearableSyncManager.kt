@@ -39,8 +39,10 @@ class PhoneWearableSyncManager(private val context: Context) : SyncManager {
     }
 
     override fun onSessionStarted(syncEnabled: Boolean, settings: Settings, nextVibrateAt: Long) {
-        if (syncEnabled && peerSyncEnabled) {
-            // Bundle settings + first alarm time so the follower schedules the exact same moment.
+        // Send whenever local sync is on — don't gate on peerSyncEnabled. The peer's
+        // DataItem may not have been delivered yet (race on first use), and the receiver
+        // already enforces its own sync-enabled guard.
+        if (syncEnabled) {
             sendMessageToAllNodes(PATH_START, StartPayload(settings, nextVibrateAt).toBytes())
         }
     }
@@ -54,8 +56,7 @@ class PhoneWearableSyncManager(private val context: Context) : SyncManager {
     override fun onSettingsChanged(settings: Settings) = Unit
 
     override fun onNextAlarmScheduled(syncEnabled: Boolean, nextVibrateAt: Long) {
-        if (syncEnabled && peerSyncEnabled) {
-            // Tell the follower the exact epoch ms of the next buzz.
+        if (syncEnabled) {
             sendMessageToAllNodes(PATH_NEXT, nextVibrateAt.toNextAlarmBytes())
         }
     }
