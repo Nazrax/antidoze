@@ -8,7 +8,6 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import net.shadowspire.antidoze.shared.Settings
-import net.shadowspire.antidoze.shared.toNextAlarmTime
 import net.shadowspire.antidoze.shared.toStartPayload
 
 private const val PREFS_NAME = "antidoze_prefs"
@@ -27,28 +26,21 @@ class PhoneListenerService : WearableListenerService() {
         when (event.path) {
             PATH_START -> {
                 // The watch is the session authority; it sends settings + first alarm time
-                // so we schedule our alarm for the exact same epoch ms.
+                // so we schedule our alarm for the exact same epoch ms. Subsequent alarms
+                // are computed deterministically on each device independently.
                 val payload = event.data.toStartPayload()
                 // Persist settings so the service can recover them if the OS kills and
-                // restarts it between buzzes (ACTION_RESCHEDULE path).
+                // restarts it between buzzes (settings travel in every alarm PendingIntent).
                 persistSettings(payload.settings)
                 ContextCompat.startForegroundService(
                     this,
-                    AntidozeService.startIntent(this, payload.settings, payload.nextVibrateAt, isAuthority = false),
+                    AntidozeService.startIntent(this, payload.settings, payload.nextVibrateAt),
                 )
                 mainHandler.post { syncManager.onRemoteStart?.invoke(payload.settings) }
             }
             PATH_STOP -> {
                 ContextCompat.startForegroundService(this, AntidozeService.stopIntent(this))
                 mainHandler.post { syncManager.onRemoteStop?.invoke() }
-            }
-            PATH_NEXT -> {
-                // The authority fired and scheduled its next alarm; reschedule ours to match.
-                // Use startForegroundService: startService() throws from a background context
-                // (no foreground component) on Android 8+.
-                val nextVibrateAt = event.data.toNextAlarmTime()
-                ContextCompat.startForegroundService(this, AntidozeService.rescheduleIntent(this, nextVibrateAt))
-                mainHandler.post { syncManager.onRemoteNextAlarm?.invoke(nextVibrateAt) }
             }
         }
     }

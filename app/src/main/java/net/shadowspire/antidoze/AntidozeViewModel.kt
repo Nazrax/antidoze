@@ -41,10 +41,6 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
         syncManager.onRemoteStop = {
             session = Session()
         }
-        syncManager.onRemoteNextAlarm = { nextVibrateAt ->
-            // Keep session state in sync so the running screen can display the next buzz time.
-            session = session.copy(nextVibrateAt = nextVibrateAt)
-        }
     }
 
     fun updateMinInterval(ms: Long) {
@@ -85,7 +81,7 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
         session = Session(isRunning = true, startedAt = System.currentTimeMillis(), nextVibrateAt = nextVibrateAt)
         ContextCompat.startForegroundService(
             getApplication(),
-            AntidozeService.startIntent(getApplication(), settings, nextVibrateAt, isAuthority = true),
+            AntidozeService.startIntent(getApplication(), settings, nextVibrateAt),
         )
         syncManager.onSessionStarted(syncEnabled, settings, nextVibrateAt)
     }
@@ -100,7 +96,6 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
         syncManager.onRemoteStart = null
         syncManager.onRemoteStop = null
-        syncManager.onRemoteNextAlarm = null
     }
 
     private fun loadSettings(): Settings {

@@ -62,16 +62,3 @@ fun ByteArray.toStartPayload(): StartPayload {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Next-alarm serialization — a plain Long (epoch ms) sent in PATH_NEXT
-// messages so the follower reschedules its alarm to match the authority.
-// ---------------------------------------------------------------------------
-
-fun Long.toNextAlarmBytes(): ByteArray {
-    val out = ByteArrayOutputStream(8)
-    DataOutputStream(out).use { it.writeLong(this) }
-    return out.toByteArray()
-}
-
-fun ByteArray.toNextAlarmTime(): Long =
-    DataInputStream(ByteArrayInputStream(this)).readLong()
