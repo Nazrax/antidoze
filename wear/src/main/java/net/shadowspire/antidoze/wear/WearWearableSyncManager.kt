@@ -39,7 +39,7 @@ class WearWearableSyncManager(private val context: Context) : SyncManager {
         // DataItem may not have been delivered yet (race on first use), and the receiver
         // already enforces its own sync-enabled guard.
         if (syncEnabled) {
-            sendMessageToAllNodes(PATH_START, StartPayload(settings, nextVibrateAt).toBytes())
+            sendMessageToAllNodes(PATH_START, StartPayload(settings, nextVibrateAt, sentAt = System.currentTimeMillis()).toBytes())
         }
     }
 

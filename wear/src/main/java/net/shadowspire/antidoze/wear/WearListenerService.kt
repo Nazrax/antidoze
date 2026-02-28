@@ -29,12 +29,17 @@ class WearListenerService : WearableListenerService() {
                 // so we schedule our alarm for the exact same epoch ms. Subsequent alarms
                 // are computed deterministically on each device independently.
                 val payload = event.data.toStartPayload()
+                // Estimate how far our clock is ahead of the authority's clock.
+                // deliveryDelay ≈ clockOffset + networkLatency; assuming small networkLatency
+                // this is a good-enough estimate of clockOffset so both devices fire at the
+                // same real-world instant despite minor clock drift between phone and watch.
+                val clockOffsetMs = System.currentTimeMillis() - payload.sentAt
                 // Persist settings so the service can recover them if Wear OS kills and
                 // restarts it between buzzes (settings travel in every alarm PendingIntent).
                 persistSettings(payload.settings)
                 ContextCompat.startForegroundService(
                     this,
-                    WearAntidozeService.startIntent(this, payload.settings, payload.nextVibrateAt),
+                    WearAntidozeService.startIntent(this, payload.settings, payload.nextVibrateAt, clockOffsetMs),
                 )
                 mainHandler.post { syncManager.onRemoteStart?.invoke(payload.settings) }
             }

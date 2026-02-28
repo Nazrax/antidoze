@@ -22,6 +22,12 @@ android {
     }
 
     signingConfigs {
+        create("signed-debug") {
+            storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
+            storePassword = keystoreProperties["storePassword"] as String?
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+        }
         create("release") {
             storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
             storePassword = keystoreProperties["storePassword"] as String?
@@ -31,9 +37,13 @@ android {
     }
 
     buildTypes {
-        release {
+        debug {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
+	}
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

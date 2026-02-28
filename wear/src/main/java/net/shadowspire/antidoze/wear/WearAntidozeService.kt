@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.IBinder
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
@@ -30,16 +30,22 @@ class WearAntidozeService : Service() {
         const val ACTION_VIBRATE = "net.shadowspire.antidoze.wear.ACTION_VIBRATE"
 
         const val EXTRA_SETTINGS = "settings"
-        /** Epoch ms of the exact first alarm time; -1 means pick a random interval. */
+        /** Epoch ms of the exact first alarm time, in the authority's clock. */
         const val EXTRA_NEXT_VIBRATE_AT = "next_vibrate_at"
         /**
-         * Epoch ms of the alarm that triggered ACTION_VIBRATE.
-         * Carried in every ACTION_VIBRATE PendingIntent so the service can compute
-         * the next alarm deterministically via Random(scheduledAt).nextLong(…).
-         * Both authority and follower perform the same computation, so their alarms
-         * stay in lock-step without any inter-device messages after PATH_START.
+         * Estimated ms by which this device's clock is ahead of the authority's clock.
+         * Computed once on PATH_START receipt as (receivedAt - sentAt). Carried in every
+         * ACTION_VIBRATE PendingIntent so the follower continues to fire at the same
+         * real-world instant as the authority even after a process death and restart.
+         * Always 0 on the authority device.
          */
-        private const val EXTRA_SCHEDULED_AT = "scheduled_at"
+        const val EXTRA_CLOCK_OFFSET_MS = "clock_offset_ms"
+        /**
+         * The authority's epoch ms for the alarm that triggered ACTION_VIBRATE.
+         * Used as a deterministic Random seed so both devices compute identical next
+         * intervals. This is the authority's time, not the local (adjusted) alarm time.
+         */
+        private const val EXTRA_AUTHORITY_TIME = "authority_time"
 
         private const val VIBRATE_REQUEST_CODE = 100
 
@@ -47,10 +53,12 @@ class WearAntidozeService : Service() {
             context: Context,
             settings: Settings,
             nextVibrateAt: Long = -1L,
+            clockOffsetMs: Long = 0L,
         ): Intent = Intent(context, WearAntidozeService::class.java).apply {
             action = ACTION_START
             putExtra(EXTRA_SETTINGS, settings.toBundle())
             putExtra(EXTRA_NEXT_VIBRATE_AT, nextVibrateAt)
+            putExtra(EXTRA_CLOCK_OFFSET_MS, clockOffsetMs)
         }
 
         fun stopIntent(context: Context): Intent =
@@ -79,7 +87,11 @@ class WearAntidozeService : Service() {
                 )
 
                 val nextVibrateAt = intent.getLongExtra(EXTRA_NEXT_VIBRATE_AT, -1L)
-                scheduleVibration(if (nextVibrateAt > 0) nextVibrateAt else null)
+                val clockOffsetMs = intent.getLongExtra(EXTRA_CLOCK_OFFSET_MS, 0L)
+                scheduleVibration(
+                    authorityTime = if (nextVibrateAt > 0) nextVibrateAt else null,
+                    clockOffsetMs = clockOffsetMs,
+                )
             }
 
             ACTION_VIBRATE -> {
@@ -99,15 +111,17 @@ class WearAntidozeService : Service() {
 
                 vibrate(currentSettings.buzzPattern)
 
-                // Use the scheduled alarm time as a deterministic seed for the next interval.
-                // Both authority and follower perform this same computation, so their alarms
-                // stay in lock-step without any inter-device messages after PATH_START.
-                val scheduledAt = intent.getLongExtra(EXTRA_SCHEDULED_AT, System.currentTimeMillis())
+                // authorityTime is the authority's scheduled epoch ms — used as a seed so
+                // both devices compute the same next interval regardless of clock offset.
+                // clockOffsetMs is carried forward so the follower's alarm continues to fire
+                // at the same real-world instant as the authority.
+                val authorityTime = intent.getLongExtra(EXTRA_AUTHORITY_TIME, System.currentTimeMillis())
+                val clockOffsetMs = intent.getLongExtra(EXTRA_CLOCK_OFFSET_MS, 0L)
                 val nextInterval = if (currentSettings.minIntervalMs < currentSettings.maxIntervalMs)
-                    Random(scheduledAt).nextLong(currentSettings.minIntervalMs, currentSettings.maxIntervalMs)
+                    Random(authorityTime).nextLong(currentSettings.minIntervalMs, currentSettings.maxIntervalMs)
                 else
                     currentSettings.minIntervalMs
-                scheduleVibration(scheduledAt + nextInterval)
+                scheduleVibration(authorityTime = authorityTime + nextInterval, clockOffsetMs = clockOffsetMs)
             }
 
             ACTION_STOP -> {
@@ -154,19 +168,24 @@ class WearAntidozeService : Service() {
     /**
      * Schedules the next vibration alarm.
      *
-     * @param triggerAt Exact epoch ms to fire; if null, a random first interval is used
-     *                  (standalone/non-synced sessions, or fallback when EXTRA_NEXT_VIBRATE_AT
-     *                  is absent from ACTION_START).
-     * @return The epoch ms at which the alarm was scheduled.
+     * @param authorityTime The authority's epoch ms for this alarm; used as the Random seed
+     *   so both devices compute the same next interval. If null (standalone/no-sync), a random
+     *   value is chosen and clockOffsetMs must be 0.
+     * @param clockOffsetMs Estimated ms by which this device's clock is ahead of the authority's.
+     *   The alarm fires at [authorityTime] + [clockOffsetMs] in local time, which equals the
+     *   authority's [authorityTime] in real-world time.
+     * @return The local epoch ms at which the alarm was scheduled.
      */
-    private fun scheduleVibration(triggerAt: Long? = null): Long {
-        val time = triggerAt ?: run {
+    private fun scheduleVibration(authorityTime: Long? = null, clockOffsetMs: Long = 0L): Long {
+        val authTime = authorityTime ?: run {
+            // Standalone session: no peer, no clock offset. Pick a random interval.
             val delayMs = if (currentSettings.minIntervalMs < currentSettings.maxIntervalMs)
                 Random.nextLong(currentSettings.minIntervalMs, currentSettings.maxIntervalMs)
             else
                 currentSettings.minIntervalMs
             System.currentTimeMillis() + delayMs
         }
+        val localAlarmTime = authTime + clockOffsetMs
 
         val pendingIntent = PendingIntent.getForegroundService(
             this,
@@ -174,14 +193,16 @@ class WearAntidozeService : Service() {
             Intent(this, WearAntidozeService::class.java).apply {
                 action = ACTION_VIBRATE
                 putExtra(EXTRA_SETTINGS, currentSettings.toBundle())
-                // Carry the scheduled time so ACTION_VIBRATE can seed the next interval.
-                putExtra(EXTRA_SCHEDULED_AT, time)
+                // Authority time is the seed for the next interval computation.
+                putExtra(EXTRA_AUTHORITY_TIME, authTime)
+                // Clock offset is carried forward so subsequent alarms stay adjusted.
+                putExtra(EXTRA_CLOCK_OFFSET_MS, clockOffsetMs)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pendingIntent)
-        return time
+        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, localAlarmTime, pendingIntent)
+        return localAlarmTime
     }
 
     private fun cancelPendingVibration() {
