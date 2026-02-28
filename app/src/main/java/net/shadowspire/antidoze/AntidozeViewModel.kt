@@ -11,6 +11,7 @@ import net.shadowspire.antidoze.shared.BuzzPattern
 import net.shadowspire.antidoze.shared.BuzzPatterns
 import net.shadowspire.antidoze.shared.Session
 import net.shadowspire.antidoze.shared.Settings
+import kotlin.random.Random
 
 private const val PREFS_NAME = "antidoze_prefs"
 private const val PREF_SYNC_ENABLED = "sync_enabled"
@@ -39,6 +40,10 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
         }
         syncManager.onRemoteStop = {
             session = Session()
+        }
+        syncManager.onRemoteNextAlarm = { nextVibrateAt ->
+            // Keep session state in sync so the running screen can display the next buzz time.
+            session = session.copy(nextVibrateAt = nextVibrateAt)
         }
     }
 
@@ -73,9 +78,16 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start() {
-        session = Session(isRunning = true, startedAt = System.currentTimeMillis())
-        ContextCompat.startForegroundService(getApplication(), AntidozeService.startIntent(getApplication(), settings))
-        syncManager.onSessionStarted(syncEnabled, settings)
+        // Compute the first alarm time here so we can hand the same epoch ms to both
+        // the local service (to schedule the alarm) and the sync manager (to send it
+        // to the peer). This guarantees both devices fire at the exact same moment.
+        val nextVibrateAt = computeNextVibrateAt(settings)
+        session = Session(isRunning = true, startedAt = System.currentTimeMillis(), nextVibrateAt = nextVibrateAt)
+        ContextCompat.startForegroundService(
+            getApplication(),
+            AntidozeService.startIntent(getApplication(), settings, nextVibrateAt, isAuthority = true),
+        )
+        syncManager.onSessionStarted(syncEnabled, settings, nextVibrateAt)
     }
 
     fun stop() {
@@ -88,6 +100,7 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
         syncManager.onRemoteStart = null
         syncManager.onRemoteStop = null
+        syncManager.onRemoteNextAlarm = null
     }
 
     private fun loadSettings(): Settings {
@@ -106,5 +119,14 @@ class AntidozeViewModel(app: Application) : AndroidViewModel(app) {
             .putLong(PREF_MAX_INTERVAL, settings.maxIntervalMs)
             .putString(PREF_BUZZ_PATTERN, settings.buzzPattern.name)
             .apply()
+    }
+
+    /** Picks a random alarm offset within [minIntervalMs, maxIntervalMs) from now. */
+    private fun computeNextVibrateAt(s: Settings): Long {
+        val delayMs = if (s.minIntervalMs < s.maxIntervalMs)
+            Random.nextLong(s.minIntervalMs, s.maxIntervalMs)
+        else
+            s.minIntervalMs
+        return System.currentTimeMillis() + delayMs
     }
 }

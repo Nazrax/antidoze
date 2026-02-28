@@ -7,7 +7,9 @@ import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
-import net.shadowspire.antidoze.shared.toSettings
+import net.shadowspire.antidoze.shared.Settings
+import net.shadowspire.antidoze.shared.toNextAlarmTime
+import net.shadowspire.antidoze.shared.toStartPayload
 
 private const val PREFS_NAME = "antidoze_prefs"
 private const val PREF_SYNC_ENABLED = "sync_enabled"
@@ -24,15 +26,41 @@ class WearListenerService : WearableListenerService() {
 
         when (event.path) {
             PATH_START -> {
-                val settings = event.data.toSettings()
-                ContextCompat.startForegroundService(this, WearAntidozeService.startIntent(this, settings))
-                mainHandler.post { syncManager.onRemoteStart?.invoke(settings) }
+                // The phone is the session authority; it sends settings + first alarm time
+                // so we schedule our alarm for the exact same epoch ms.
+                val payload = event.data.toStartPayload()
+                // Persist settings so the service can recover them if Wear OS kills and
+                // restarts it between buzzes (ACTION_RESCHEDULE path).
+                persistSettings(payload.settings)
+                ContextCompat.startForegroundService(
+                    this,
+                    WearAntidozeService.startIntent(this, payload.settings, payload.nextVibrateAt, isAuthority = false),
+                )
+                mainHandler.post { syncManager.onRemoteStart?.invoke(payload.settings) }
             }
             PATH_STOP -> {
                 startService(WearAntidozeService.stopIntent(this))
                 mainHandler.post { syncManager.onRemoteStop?.invoke() }
             }
+            PATH_NEXT -> {
+                // The authority fired and scheduled its next alarm; reschedule ours to match.
+                val nextVibrateAt = event.data.toNextAlarmTime()
+                startService(WearAntidozeService.rescheduleIntent(this, nextVibrateAt))
+                mainHandler.post { syncManager.onRemoteNextAlarm?.invoke(nextVibrateAt) }
+            }
         }
+    }
+
+    /**
+     * Writes settings to the SharedPreferences that the service reads on restart.
+     * Uses the same keys as WearViewModel so both stay in sync.
+     */
+    private fun persistSettings(settings: Settings) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putLong("min_interval_ms", settings.minIntervalMs)
+            .putLong("max_interval_ms", settings.maxIntervalMs)
+            .putString("buzz_pattern", settings.buzzPattern.name)
+            .apply()
     }
 
     override fun onDataChanged(events: DataEventBuffer) {
